@@ -71,6 +71,7 @@ README_NAMES = {
 }
 URL_RE = re.compile(r"""https?://[^\s)"'<>\]`]+""")
 PROMISED_RE = re.compile(r"/releases/(latest/)?download/")
+OWN_FILE_RE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/releases/(?:latest/download|download/([^/]+))/([^/?#]+)$", re.I)
 LINK_TAG_RE = re.compile(r"<link\b[^>]*>", re.I)
 ATTRIBUTE_RE = re.compile(r"""\b(rel|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
 CAPABLE_RE = re.compile(r"""<meta\b[^>]*\b(?:apple-)?mobile-web-app-capable\b[^>]*\bcontent\s*=\s*["']?yes""", re.I)
@@ -299,6 +300,25 @@ def web_fetch(url: str) -> tuple[str, str | None]:
     return featured.web_get(url, "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) hone-platforms")
 
 
+def owner_fetch(slug: str, fetch, ask):
+    """`fetch`, but a release file of a private repo is looked up signed in. Such a file answers no stranger,
+    and no stranger reads that README either: whoever sees the link is signed in, so the question "is the
+    download there" is put to the release itself. Every other address is asked as before."""
+    def answer(url: str) -> tuple[str, str | None]:
+        final, body = fetch(url)
+        match = OWN_FILE_RE.match(url)
+        if body is not None or not match or match.group(1).lower() != slug.lower():
+            return final, body
+        code, private = ask(f"repos/{slug}", "--jq", ".private")
+        if code != 0 or private.strip() != "true":
+            return final, body
+        release = f"tags/{match.group(2)}" if match.group(2) else "latest"
+        code, names = ask(f"repos/{slug}/releases/{release}", "--jq", ".assets[].name")
+        there = code == 0 and urllib.parse.unquote(match.group(3)) in names.splitlines()
+        return (url, "in the release (private repo, read signed in)") if there else (final, None)
+    return answer
+
+
 def repo_releases(slug: str) -> list | None:
     """Every release of a repo, newest first, as [tag, [[file, uploaded, size], ...]]. None when GitHub could not be asked."""
     code, out = featured.gh("--paginate", f"repos/{slug}/releases?per_page=100", "--jq", ".[] | [.tag_name, [.assets[] | [.name, .updated_at, .size]]] | @json")
@@ -331,7 +351,7 @@ def check_project(project: dict, releases: list | None, exempt: dict) -> dict:
         code, out = featured.gh(f"repos/{slug}", "--jq", '.homepage // ""')
         demo = out.strip() if code == 0 else ""
     owned = None if releases is None else own_releases(releases, project["path"], project["tag"])
-    result = inspect(owned, demo, read_readme(slug, project["path"]), web_fetch)
+    result = inspect(owned, demo, read_readme(slug, project["path"]), owner_fetch(slug, web_fetch, featured.gh))
     result["key"] = key
     return result
 
@@ -728,6 +748,12 @@ def selftest() -> int:
     result["key"] = "me/app"
     expect("an installer linked from the README counts when it answers", result["Windows"]["ok"] and "Cairn-Setup.cmd" in result["Windows"]["how"])
     expect("a promised download that is not there fails the gate", not result["Mac"]["ok"] and any("not there" in gap for gap in gaps(result)))
+    def signed_in(path, *_):
+        return {"repos/me/app": (0, "true\n"), "repos/me/app/releases/latest": (0, "App-macOS.dmg\nSHA256SUMS.txt\n"), "repos/you/app": (0, "false\n")}.get(path, (1, ""))
+    private = owner_fetch("me/app", fetch, signed_in)
+    expect("a private repo's own release file is looked up signed in", private("https://github.com/me/app/releases/latest/download/App-macOS.dmg")[1] is not None)
+    expect("... a file the release does not hold is still not there", private("https://github.com/me/app/releases/latest/download/App-Setup.exe")[1] is None and private("https://github.com/me/app/releases/download/v9/App-macOS.dmg")[1] is None)
+    expect("... and a public repo or another repo's file is asked as a stranger", owner_fetch("you/app", fetch, signed_in)("https://github.com/you/app/releases/latest/download/App-macOS.dmg")[1] is None and private("https://github.com/you/app/releases/latest/download/App-macOS.dmg")[1] is None)
     expect("a README that leaves a platform out is caught; 'machine' is not Mac", inspect([], "", "A Windows machine with Macros.", fetch)["README"] == ["Mac", "iPhone", "Android"])
     expect("unreadable releases are not reported as 'no build'", inspect(None, "", "", fetch)["Mac"]["how"] == "releases could not be read")
 

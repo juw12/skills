@@ -701,6 +701,12 @@ def gh(*args: str, payload: dict | None = None) -> tuple[int, object]:
         return result.returncode, text[:200]
 
 
+def automated_fixes_on(owner: str, repo: str) -> bool:
+    """A private repo on the free plan has no security_and_analysis block: ask the setting's own endpoint."""
+    code, body = gh(f"repos/{owner}/{repo}/automated-security-fixes")
+    return code == 0 and isinstance(body, dict) and bool(body.get("enabled"))
+
+
 def settings_for(owner: str, repo: str, apply: bool) -> dict:
     code, info = gh(f"repos/{owner}/{repo}")
     if code != 0 or not isinstance(info, dict):
@@ -717,7 +723,8 @@ def settings_for(owner: str, repo: str, apply: bool) -> dict:
     analysis = info.get("security_and_analysis") or {}
     checks = {
         "dependabot alerts": gh(f"repos/{owner}/{repo}/vulnerability-alerts")[0] == 0,
-        "dependabot security updates": (analysis.get("dependabot_security_updates") or {}).get("status") == "enabled",
+        "dependabot security updates": (analysis.get("dependabot_security_updates") or {}).get("status") == "enabled"
+        or automated_fixes_on(owner, repo),
     }
     if public:
         checks["secret scanning"] = (analysis.get("secret_scanning") or {}).get("status") == "enabled"

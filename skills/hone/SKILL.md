@@ -74,8 +74,8 @@ All of it is in `ship.md`; the code parts:
   (read it, never switch it) and the repo is under `juw12` unless the request names another owner.
 - `python featured.py <profile README> --write` arranges the profile's Featured cards by evidence and
   names any swap; `--check` is the gate.
-- An app's UI pass and its version history inside the app (gates A1 to A9, `check_versions.py`) are the
-  `design` skill; its landing page is the `project-landing` skill.
+- An app's UI pass and in-app version history (gates A1 to A9, `check_versions.py`): the `design`
+  skill. Its landing page: `project-landing`. Promotion: `grow/README.md`. Launch sites: `launch/README.md`.
 
 ## Correctness belongs in gates
 

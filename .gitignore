@@ -15,3 +15,9 @@ skills/hone/security/pins.json
 skills/hone/security/.osv_cache.json
 skills/hone/security/bin/
 skills/hone/security/history/
+# hone grow / launch: each user's own targets, results, products and the record of what was sent
+skills/hone/grow/out/
+skills/hone/grow/history/
+skills/hone/launch/products.json
+skills/hone/launch/ledger.json
+skills/hone/launch/continue.log

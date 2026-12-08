@@ -1,0 +1,33 @@
+{
+  "project": "Retrace",
+  "url": "https://juw12.github.io/p/retrace/",
+  "targets": [
+    {
+      "name": "awesome-osint",
+      "kind": "list-pr",
+      "url": "https://github.com/jivoi/awesome-osint",
+      "rule": "CONTRIBUTING: one tool per PR, alphabetical, one-line description",
+      "fit": "Lists image-provenance and OSINT tools; Retrace verifies image origin",
+      "draft": "Add Retrace - open-source image provenance checker (https://juw12.github.io/p/retrace/)"
+    },
+    {
+      "name": "r/osint show-and-tell",
+      "kind": "community-post",
+      "url": "https://www.reddit.com/r/OSINT/",
+      "submit_url": "https://www.reddit.com/r/OSINT/submit",
+      "rule": "Self-promotion allowed in weekly tools thread only (quote the sidebar rule here)",
+      "fit": "Members verify image sources daily",
+      "draft": "I built Retrace, a free open-source tool that checks where an image first appeared and whether its C2PA credentials are intact. Feedback welcome: https://juw12.github.io/p/retrace/"
+    },
+    {
+      "name": "Example newsletter editor",
+      "kind": "email",
+      "url": "https://example-newsletter.com/submit",
+      "email": "tips@example-newsletter.com",
+      "subject": "Tool submission: Retrace (open-source image provenance)",
+      "rule": "Public submission address on the newsletter's About page",
+      "fit": "Covers verification tools for journalists",
+      "draft": "Hi - I built Retrace, a free open-source image provenance checker: https://juw12.github.io/p/retrace/. It may fit your verification tools section. If not relevant, no reply needed and I won't follow up more than once.\n\nJuwen"
+    }
+  ]
+}

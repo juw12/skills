@@ -219,5 +219,21 @@
   "started": "!!(document.body && document.querySelector('h1') && document.body.innerText.trim().length > 200)",
   "started_says": "the page with its heading and its text",
   "note": "The site repository is written by the podcast's build on the ASUS (bits-and-tickers-studio), which rebases and never forces. Stamp only after a publish has put manifest.webmanifest and the icons in the site (studio PR 30, 31). Its README is the build's: studio PR 32 makes the build add the Get it on your device section once desktop/ and android/ are in the site, so apply must not edit it. The gate passes two publishes after the stamp."
+ },
+ "Cuan": {
+  "site": "public/cuan",
+  "url": "https://bots.juwenmondial.workers.dev/cuan/",
+  "tagline": "What you hold, what it is worth, and what the market says",
+  "private_ok": "Juwen, 9 Dec 2026: 'go do it all', after the report listed private_ok for the three shells as waiting for him. The repo stays private: the downloads are only for accounts with access to it, and the builds use its paid runner minutes (about 120 for the first builds; the workflows run again only when desktop/ or android/ changes).",
+  "note": "Cuan opens with the key of the invest bot's link. Without it the page itself says Not connected and takes the pasted link, and keeps the key, so the window needs no page of its own for that."
+ },
+ "Pawang": {
+  "site": "public",
+  "url": "https://pawang.juwenmondial.workers.dev/",
+  "private_ok": "Juwen, 9 Dec 2026: 'go do it all', after the report listed private_ok for the three shells as waiting for him. The repo stays private: the downloads are only for accounts with access to it, and the builds use its paid runner minutes (about 120 for the first builds; the workflows run again only when desktop/ or android/ changes).",
+  "note": "The dashboard: signed in with the link /login gives in the manager bot's chat.",
+  "started": "document.documentElement.dataset.started === 'true'",
+  "started_says": "the page once its first screen is drawn",
+  "tagline": "Make a Telegram bot in one tap and run it without code"
  }
 }

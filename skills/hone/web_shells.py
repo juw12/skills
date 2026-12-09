@@ -195,7 +195,8 @@ def plan(row: dict, extra: dict) -> dict:
     manifest = {}
     link = re.search(r'<link[^>]+rel="manifest"[^>]*>', html, re.I)
     href = re.search(r'href="([^"]+)"', link.group(0)) if link else None
-    manifest_file = (site_dir / href.group(1).split("?")[0]) if href else None
+    # an address that starts with "/" is counted from the site's top folder, not from the disk's
+    manifest_file = (site_dir / href.group(1).split("?")[0].lstrip("/")) if href else None
     if manifest_file and manifest_file.is_file():
         try:
             manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -203,20 +204,25 @@ def plan(row: dict, extra: dict) -> dict:
             problems.append("the web manifest is not valid JSON")
     icon = ""
     best = 0
+
+    def icon_file(entry: dict) -> Path:
+        src = entry.get("src", "").split("?")[0]
+        return ((site_dir / src.lstrip("/")) if src.startswith("/") else (manifest_file.parent / src)).resolve()
+
     for entry in manifest.get("icons", []):
         size = int((re.search(r"(\d+)x", entry.get("sizes", "0x")) or [0, 0])[1] or 0)
-        candidate = (manifest_file.parent / entry.get("src", "").split("?")[0]).resolve()
+        candidate = icon_file(entry)
         if entry.get("src", "").lower().endswith(".png") and "maskable" not in entry.get("purpose", "any") and size > best and candidate.is_file():
             icon, best = str(candidate), size
     if not icon:
         for entry in manifest.get("icons", []):
-            candidate = (manifest_file.parent / entry.get("src", "").split("?")[0]).resolve()
+            candidate = icon_file(entry)
             if entry.get("src", "").lower().endswith(".png") and candidate.is_file():
                 icon, best = str(candidate), max(best, 1)
     if not icon:
         touch = re.search(r'<link[^>]+rel="apple-touch-icon"[^>]*href="([^"]+\.png)[^"]*"', html, re.I)
-        if touch and (site_dir / touch.group(1)).is_file():
-            icon, best = str((site_dir / touch.group(1)).resolve()), 180
+        if touch and (site_dir / touch.group(1).lstrip("/")).is_file():
+            icon, best = str((site_dir / touch.group(1).lstrip("/")).resolve()), 180
     if not icon:
         problems.append("no PNG icon found")
     theme = (re.search(r'<meta[^>]+name="theme-color"[^>]*content="(#[0-9a-fA-F]{3,8})"', html) or [None, ""])[1]

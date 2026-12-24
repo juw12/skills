@@ -37,6 +37,9 @@ DEFAULT_OWNER = os.environ.get("HONE_GITHUB_OWNER", "juw12")
 FEATURED = "Featured"
 # Sections that keep their own cards: a project listed there is not moved into Featured.
 NOT_IN_POOL = ("Engineering", "Archive")
+# In the README, inside Featured: the owner picked these projects and their order (Juwen, 24 Dec 2026).
+# Scores are then information only: nothing is moved, nothing is suggested, --check passes.
+HAND = "<!-- featured: by hand -->"
 MARGIN = 5  # points a project outside Featured must lead the weakest card by, so near ties do not flap
 PINS = 6
 GH_PLACES = ("/usr/local/bin/gh", "/opt/homebrew/bin/gh", r"C:\Program Files\GitHub CLI\gh.exe")
@@ -60,6 +63,7 @@ SECTION_RE = re.compile(r"^## (.+?)\s*$", re.M)
 CARD_RE = re.compile(r'<td width="50%" valign="top">.*?</td>', re.S)
 TABLE_RE = re.compile(r"<table>.*?</table>", re.S)
 BULLET_RE = re.compile(r"^- \*\*\[(?P<name>[^\]]+)\]\((?P<url>[^)\s]+)\)\*\*.*$", re.M)
+FEATURE_RE = re.compile(r"^### \[(?P<name>[^\]]+)\]\((?P<url>[^)\s]+)\)\s*\n.*?(?=^#{2,3} |\Z)", re.M | re.S)
 CARD_NAME_RE = re.compile(r'<b><a href="(?P<url>[^"]+)">(?P<name>[^<]+)</a></b>')
 README_LINK_RE = re.compile(r"https://github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)(?:/tree/(?P<branch>[\w.-]+)/(?P<path>[^)\s\"#]+))?#readme")
 BADGE_RE = re.compile(r"\[!\[Source\]\([^)]*\)\]\(https://github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)(?:/tree/(?P<branch>[\w.-]+)/(?P<path>[^)\s]+))?\)")
@@ -106,6 +110,10 @@ def read_projects(text: str) -> list[dict]:
         for card in CARD_RE.finditer(body):
             name = CARD_NAME_RE.search(card.group(0))
             entry = _entry(card.group(0), name.group("name"), name.group("url"), title, "card") if name else None
+            if entry:
+                found.setdefault(key_of(entry), entry)
+        for feature in FEATURE_RE.finditer(body):
+            entry = _entry(feature.group(0), feature.group("name"), feature.group("url"), title, "card")
             if entry:
                 found.setdefault(key_of(entry), entry)
         for bullet in BULLET_RE.finditer(body):
@@ -176,6 +184,11 @@ def decide(projects: list[dict]) -> dict:
     return {"featured": featured, "ordered": ordered, "reorder": [p["name"] for p in ordered] != [p["name"] for p in featured], "swaps": swaps, "pool": pool}
 
 
+def keep_by_hand(decision: dict) -> dict:
+    """The same decision when the owner chose Featured himself: his projects, his order, no swaps."""
+    return {**decision, "ordered": decision["featured"], "reorder": False, "swaps": [], "by_hand": True}
+
+
 def wanted_pins(decision: dict, pinned: list[str] | tuple = ()) -> list[str]:
     """Repos to pin: those behind the Featured cards, best first, then the best whole repos outside it.
     For those free slots a repo that is pinned already stays unless a newcomer leads it by MARGIN."""
@@ -183,7 +196,7 @@ def wanted_pins(decision: dict, pinned: list[str] | tuple = ()) -> list[str]:
     swapped_out = [weakest for _, weakest in decision["swaps"]]
     lineup = [challenger for challenger, _ in decision["swaps"]] + [project for project in decision["ordered"] if project not in swapped_out]
     pins: list[str] = []
-    for project in sorted(lineup, key=lambda project: -project["score"]):
+    for project in lineup if decision.get("by_hand") else sorted(lineup, key=lambda project: -project["score"]):
         if slug(project) not in pins and not project.get("archived"):
             pins.append(slug(project))
     free = sorted(
@@ -351,6 +364,8 @@ def report(projects: list[dict], decision: dict, pins: list[dict] | None, owner:
         )
     lines.append("")
     lines.append("Featured now:      " + ", ".join(project["name"] for project in decision["featured"]))
+    if decision.get("by_hand"):
+        lines.append("Featured is chosen by hand: the scores are information, nothing is moved or suggested.")
     lines.append("Featured by score: " + ", ".join(f"{project['name']} {project['score']}" for project in decision["ordered"]) + ("" if decision["reorder"] else "  (already in order)"))
     for challenger, weakest in decision["swaps"]:
         lines.append(f"SWAP IN: {challenger['name']} ({challenger['score']}, now in {challenger['section']}) for {weakest['name']} ({weakest['score']}): leads by {MARGIN}+ points. Needs its card written.")
@@ -417,6 +432,13 @@ def selftest() -> int:
     expect("pins follow Featured, one per repo, then whole repos", wanted_pins(decide(projects)) == ["me/mono", "me/gamma", "me/alpha", "me/echo", "me/delta"])
     expect("a repo already pinned keeps a free slot against a near tie", wanted_pins(decide(projects), ["me/Delta"])[3:] == ["me/delta", "me/echo"])
     expect("test files are told from other files", [bool(TEST_FILE_RE.search(p)) for p in ("tests/a.py", "src/test_x.py", "app.test.js", "src/contest.py", "latest.md")] == [True, True, True, False, False])
+    hand_made = "## Featured\n\n" + HAND + "\n### [Zeta](https://x.dev/zeta/)\n\nText.\n\n[Code](https://github.com/me/zeta#readme)\n\n### [Eta](https://x.dev/eta/)\n\n[Code](https://github.com/me/eta#readme)\n\n## Software\n\n- **[Theta](https://x.dev/theta/)**: new. <sub>[code](https://github.com/me/theta#readme)</sub>\n"
+    picked = read_projects(hand_made)
+    expect("reads Featured written as headings", [(p["name"], p["section"], p["repo"]) for p in picked] == [("Zeta", "Featured", "zeta"), ("Eta", "Featured", "eta"), ("Theta", "Software", "theta")])
+    for project, value in zip(picked, [10, 50, 90]):
+        project["score"] = value
+    by_hand = keep_by_hand(decide(picked))
+    expect("chosen by hand: no new order, no swap, pins in his order", not by_hand["reorder"] and not by_hand["swaps"] and wanted_pins(by_hand)[:2] == ["me/zeta", "me/eta"])
     print(f"  {'OK' if not failures else 'FAILED'}: featured selftest")
     return 1 if failures else 0
 
@@ -444,6 +466,8 @@ def main() -> int:
     projects = read_projects(text)
     gather(projects, args.brain)
     decision = decide(projects)
+    if HAND in text:
+        decision = keep_by_hand(decision)
     if not decision["featured"]:
         raise SystemExit(f'No cards under "## {FEATURED}" in {path}.')
     pins = current_pins(args.owner)

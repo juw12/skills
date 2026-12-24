@@ -27,6 +27,7 @@ import re
 import shutil
 import ssl
 import subprocess
+import time
 import sys
 import urllib.error
 import urllib.request
@@ -184,6 +185,26 @@ def decide(projects: list[dict]) -> dict:
     return {"featured": featured, "ordered": ordered, "reorder": [p["name"] for p in ordered] != [p["name"] for p in featured], "swaps": swaps, "pool": pool}
 
 
+# GitHub facts every scored project needs before its score may move a card. Cairn's rank and a demo are optional.
+REQUIRED_FACTS = ("tests", "releases", "commits", "commits30", "stars", "ci")
+
+
+def unread(project: dict) -> list[str]:
+    facts = project.get("facts") or {}
+    return [key for key in REQUIRED_FACTS if key in facts and facts[key] is None]
+
+
+def unread_in(decision: dict) -> dict:
+    """{name: [unread facts]} for every project a verdict depends on: the Featured cards and each swap challenger."""
+    involved = list(decision["featured"]) + [challenger for challenger, _ in decision["swaps"]]
+    return {project["name"]: unread(project) for project in involved if unread(project)}
+
+
+def trusted_swaps(decision: dict) -> list:
+    """Swaps where both sides were read in full; the others are held back as NO VERDICT."""
+    return [(challenger, weakest) for challenger, weakest in decision["swaps"] if not unread(challenger) and not unread(weakest)]
+
+
 def keep_by_hand(decision: dict) -> dict:
     """The same decision when the owner chose Featured himself: his projects, his order, no swaps."""
     return {**decision, "ordered": decision["featured"], "reorder": False, "swaps": [], "by_hand": True}
@@ -219,12 +240,33 @@ def gh_program() -> str:
     return shutil.which("gh") or next((place for place in GH_PLACES if Path(place).exists()), "gh")
 
 
+OFFICE_PROXY = "http://localhost:3128"
+GH_TRIES = 3
+
+
+def client_error(stderr: str) -> bool:
+    """GitHub really answered no (404 for a missing folder, 403, 422): asking again will not change it."""
+    return bool(re.search(r"HTTP 4\d\d", stderr or ""))
+
+
 def gh(*args: str) -> tuple[int, str]:
-    try:
-        result = subprocess.run([gh_program(), "api", *args], capture_output=True, encoding="utf-8", errors="replace", timeout=60, env={**os.environ, "GH_PROMPT_DISABLED": "1"})  # GitHub answers in UTF-8; Windows would read it as cp1252
-    except (OSError, subprocess.TimeoutExpired):
-        return 127, ""
-    return result.returncode, result.stdout
+    """`gh api`, asked again when the read failed on the way (timeout, network, a busy PC), never when GitHub said no.
+    At the office gh only gets through the proxy; a failed read without one is tried through it.
+    24 Dec 2026: one night's run left 88 reads unread and its verdict suggested swaps that were not due."""
+    env = {**os.environ, "GH_PROMPT_DISABLED": "1"}
+    code, out = 127, ""
+    for attempt in range(GH_TRIES):
+        try:
+            result = subprocess.run([gh_program(), "api", *args], capture_output=True, encoding="utf-8", errors="replace", timeout=90, env=env)  # GitHub answers in UTF-8; Windows would read it as cp1252
+            code, out = result.returncode, result.stdout
+            if code == 0 or client_error(result.stderr):
+                return code, out
+        except (OSError, subprocess.TimeoutExpired):
+            code, out = 127, ""
+        if not env.get("HTTPS_PROXY"):
+            env = {**env, "HTTPS_PROXY": OFFICE_PROXY, "HTTP_PROXY": OFFICE_PROXY}
+        time.sleep(2 + 3 * attempt)
+    return code, out
 
 
 def commit_count(slug: str, path: str, since: str = "") -> int | None:
@@ -367,13 +409,19 @@ def report(projects: list[dict], decision: dict, pins: list[dict] | None, owner:
     if decision.get("by_hand"):
         lines.append("Featured is chosen by hand: the scores are information, nothing is moved or suggested.")
     lines.append("Featured by score: " + ", ".join(f"{project['name']} {project['score']}" for project in decision["ordered"]) + ("" if decision["reorder"] else "  (already in order)"))
-    for challenger, weakest in decision["swaps"]:
+    held = unread_in(decision)
+    if held:
+        lines.append("NO VERDICT: facts could not be read from GitHub for " + "; ".join(f"{name} ({', '.join(keys)})" for name, keys in held.items())
+                     + ". A score without them is not compared: run again (gh is retried and tried through the office proxy).")
+    for challenger, weakest in trusted_swaps(decision):
         lines.append(f"SWAP IN: {challenger['name']} ({challenger['score']}, now in {challenger['section']}) for {weakest['name']} ({weakest['score']}): leads by {MARGIN}+ points. Needs its card written.")
     if not decision["swaps"]:
         lines.append(f"No project outside Featured leads its weakest card by {MARGIN} points.")
     wanted = wanted_pins(decision, [pin["nameWithOwner"] for pin in pins or []])
     lines.append("")
-    if pins is None:
+    if decision.get("by_hand"):
+        lines.append("Pins: chosen by hand too" + (": " + ", ".join(pin["nameWithOwner"].split("/")[-1] for pin in pins) if pins else "") + ".")
+    elif pins is None:
         lines.append("Pins: could not be read. Wanted: " + ", ".join(wanted))
     else:
         have = [pin["nameWithOwner"] for pin in pins]
@@ -432,6 +480,15 @@ def selftest() -> int:
     expect("pins follow Featured, one per repo, then whole repos", wanted_pins(decide(projects)) == ["me/mono", "me/gamma", "me/alpha", "me/echo", "me/delta"])
     expect("a repo already pinned keeps a free slot against a near tie", wanted_pins(decide(projects), ["me/Delta"])[3:] == ["me/delta", "me/echo"])
     expect("test files are told from other files", [bool(TEST_FILE_RE.search(p)) for p in ("tests/a.py", "src/test_x.py", "app.test.js", "src/contest.py", "latest.md")] == [True, True, True, False, False])
+    for project in projects:
+        project["facts"] = dict(full)
+    projects[7]["facts"]["commits"] = None
+    held_decision = decide(projects)
+    held_report = report(projects, held_decision, [], "me", 3)
+    expect("a swap resting on an unread fact is held back, not suggested", "SWAP IN" not in held_report and "NO VERDICT" in held_report and trusted_swaps(held_decision) == [])
+    projects[7]["facts"]["commits"] = 120
+    expect("with every fact read the same swap is suggested", "SWAP IN: Foxtrot" in report(projects, decide(projects), [], "me", 3))
+    expect("GitHub's own no is not asked again; a failed read is", client_error("gh: Not Found (HTTP 404)") and not client_error("dial tcp: i/o timeout"))
     hand_made = "## Featured\n\n" + HAND + "\n### [Zeta](https://x.dev/zeta/)\n\nText.\n\n[Code](https://github.com/me/zeta#readme)\n\n### [Eta](https://x.dev/eta/)\n\n[Code](https://github.com/me/eta#readme)\n\n## Software\n\n- **[Theta](https://x.dev/theta/)**: new. <sub>[code](https://github.com/me/theta#readme)</sub>\n"
     picked = read_projects(hand_made)
     expect("reads Featured written as headings", [(p["name"], p["section"], p["repo"]) for p in picked] == [("Zeta", "Featured", "zeta"), ("Eta", "Featured", "eta"), ("Theta", "Software", "theta")])
@@ -475,17 +532,24 @@ def main() -> int:
         print(json.dumps({
             "ranking": [{"name": p["name"], "score": p["score"], "section": p["section"], "source": key_of(p), "facts": p["facts"]} for p in sorted((p for p in projects if "score" in p), key=lambda p: -p["score"])],
             "featured": [p["name"] for p in decision["ordered"]], "reorder": decision["reorder"],
-            "swaps": [{"in": c["name"], "out": w["name"]} for c, w in decision["swaps"]],
+            "swaps": [{"in": c["name"], "out": w["name"]} for c, w in trusted_swaps(decision)],
+            "unread": unread_in(decision),
             "pins": wanted_pins(decision, [pin["nameWithOwner"] for pin in pins or []]), "pinsNow": [pin["nameWithOwner"] for pin in pins or []],
         }, indent=1))
     else:
         print(report(projects, decision, pins, args.owner, args.top))
-    if args.write and decision["reorder"]:
+    held = unread_in(decision)
+    if args.write and decision["reorder"] and held:
+        print("\nNot rewritten: the order rests on unread facts (" + ", ".join(held) + "). Run again.")
+    elif args.write and decision["reorder"]:
         # newline="" keeps the file's own line endings: the profile's Action and git see only the moved cards.
         with path.open("w", encoding="utf-8", newline="") as handle:
             handle.write(rewrite_featured(text, [project["block"] for project in decision["ordered"]]))
         print(f"\nWrote the new order to {path}. Commit it as its own change.")
-    if args.check and (decision["swaps"] or (decision["reorder"] and not args.write)):
+    if args.check and held:
+        print("\nGATE UNVERIFIED: facts could not be read for " + ", ".join(held) + ". Run again before trusting this gate.")
+        return 1
+    if args.check and (trusted_swaps(decision) or (decision["reorder"] and not args.write)):
         print("\nGATE FAIL: Featured is not the best projects in order.")
         return 1
     return 0

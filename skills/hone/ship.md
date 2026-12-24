@@ -32,7 +32,7 @@ collaborators. Exit 1 = do not push; do what it prints.
 | Surface | Source of truth | Update | Gate |
 |---|---|---|---|
 | **GitHub** | the project's repo, `juw12/<repo>` or its folder in `juw12/projects` | branch, PR, merge after checks pass. README, changelog or version file, release, repo description, topics and homepage say what shipped. | clean `git status`; local HEAD is on `origin/<default>`; `gh pr checks` or `gh run list -L 1` green |
-| **Profile** | `juw12/juw12`, `README.md` | the project's card or bullet: sentence, test count, version, links. Never edit between `<!--live-->` markers or the `BUILDING` caption (an Action owns them). A new landing page also goes in `.github/landing.json`. Then **Featured** below. | `python featured.py README.md --check`; the pushed README on GitHub holds the new sentence |
+| **Profile** | `juw12/juw12`, `README.md` | one bullet with one sentence, in the group it fits; the comment at the top of the README has the form, and an Action cuts longer text. Test counts, versions and downloads go on the landing page. A new landing page also goes in `.github/landing.json`. A project that is archived on GitHub moves to **Archive**. **Featured** is chosen by hand, see below. | `python featured.py README.md --check`; the pushed README on GitHub holds the new sentence |
 | **Portfolio** | `juw12/projects`, `scripts/apps.json` (the entry with the project's `id`) | `summary` (120 visible characters at most), `description`, `version`, links; card art with `python scripts/portfolio_card.py <id>`. Never hand-edit a card in `juw12/portfolio`: its hourly `sync-cards` rebuilds them. After the merge: `gh workflow run sync-cards.yml -R juw12/portfolio`. Leave `order` and `portfolio_order` alone unless asked. Landing page `juw12.github.io/p/<slug>/`: the `project-landing` skill. | the sync run is green and `index.html` on `juw12/portfolio` `main` holds the new summary |
 | **Obsidian** | the vault, which is also Cairn's brain | Follow the vault's own rules on this computer. Where Cairn installed a memory skill (`cairn-memory`), save through it: it knows the one folder this computer may write in. Notes other computers wrote (`GitHub/<repo>.md`, `notes/project-ranking.md`) are read, never edited. One note per run: what changed for a user, the PR or commit links, what was checked and what was not. Never commit or push the vault: Cairn syncs it. Only where the vault has no such rules: a dated line at the top of `## Changes` in `GitHub/<repo>.md`. | the memory skill's own check passes (`remember.py check`: the file is there and the vault's remote is up to date) |
 | **Cairn** | the brain, through the `cairn` CLI (`python -m cairn` in the Cairn clone when it is not on PATH) | `cairn vibe skill /hone "<project>: v0 <x> -> <y>, gates <n>/<m>"`. A session this run started: `cairn vibe end --result shipped|partial "<one line>"`; never `start` one while `cairn vibe watch` tracks the work. A task note the run finished: `status: done`. What only another computer can do or check (start the Windows build, try it on a phone) goes out with `cairn handoff send`. A change that lives in a repo travels through GitHub, never as a handoff. | `cairn vibe status` shows the run; `cairn handoff` lists what was sent |
@@ -143,6 +143,11 @@ run-queue item of this run. Run it last, after the pages this run changed are on
   project already has are ReachPilot's Promote page; this gate opens none.
 
 ## Featured (GitHub profile)
+
+**Chosen by hand since 24 Dec 2026.** While the README carries `<!-- featured: by hand -->`, the six projects and their
+order are Juwen's choice (engineering first, then software): `--write` changes nothing, `--check` passes and the
+scores are information. Do not swap a project in or out, and do not add badges, test counts or a second sentence.
+The rules below apply again only when that line is gone. Pictures: `.github/art/README.md` in `juw12/juw12`.
 
 `python featured.py <profile clone>/README.md --brain <vault> --write` (about a minute; it reads GitHub
 and pushes nothing). Projects are scored from facts: test files, releases and downloads, a live demo that

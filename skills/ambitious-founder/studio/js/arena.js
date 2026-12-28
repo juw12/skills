@@ -1,5 +1,19 @@
 // Founder Studio - live 3D arena of buyer bots (three.js r160).
 import * as THREE from "../vendor/three.module.min.js";
+import { PROPS } from "./props.js";
+
+// The parts made in Blender (art/props/build_props.py), each with the size and origin it has here.
+const shapes = {};
+function part(name) {
+  if (!shapes[name]) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(PROPS[name].p, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(PROPS[name].n, 3));
+    geometry.setIndex(PROPS[name].i);
+    shapes[name] = geometry;
+  }
+  return shapes[name];
+}
 
 // Every scene colour comes from the CSS design tokens (styles.css :root), so one token set themes page and arena.
 const rootStyle = getComputedStyle(document.documentElement);
@@ -100,15 +114,15 @@ class Bot {
     this.group = new THREE.Group();
     this.group.userData.botId = persona.id;
     const bodyMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.15 });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.55, 6, 16), bodyMaterial);
+    const body = new THREE.Mesh(part("body"), bodyMaterial);
     body.position.y = 0.72;
     const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.3, 24, 16),
+      part("head"),
       new THREE.MeshStandardMaterial({ color: 0xf2f4f8, roughness: 0.3, metalness: 0.1 })
     );
     head.position.y = 1.45;
     const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.14, 0.12),
+      part("visor"),
       new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2 })
     );
     visor.position.set(0, 1.47, 0.24);
@@ -216,12 +230,12 @@ class ReviewerBot extends Bot {
     super({ id: reviewer.id, name: reviewer.name }, 0xcbd5e1, spawn);
     this.reviewer = reviewer;
     const accent = new THREE.MeshStandardMaterial({ color: THEME.accent, roughness: 0.4, metalness: 0.1 });
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.33, 0.1, 24), accent);
+    const cap = new THREE.Mesh(part("cap"), accent);
     cap.position.y = 1.7;
-    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.18), accent);
+    const brim = new THREE.Mesh(part("brim"), accent);
     brim.position.set(0, 1.66, 0.3);
     const board = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.48, 0.04),
+      part("clipboard"),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
     );
     board.position.set(0.18, 0.85, 0.36);
@@ -321,7 +335,7 @@ export class Arena {
   buildStall() {
     this.stall = new THREE.Group();
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.3, 2.5, 0.25, 48),
+      part("stallBase"),
       new THREE.MeshStandardMaterial({ color: THEME.stall, roughness: 0.6, metalness: 0.1 })
     );
     base.position.y = 0.12;
@@ -332,7 +346,7 @@ export class Arena {
     glow.rotation.x = -Math.PI / 2;
     glow.position.y = 0.26;
     const counter = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 1.0, 1.0),
+      part("counter"),
       new THREE.MeshStandardMaterial({ color: THEME.stallTop, roughness: 0.4, metalness: 0.1 })
     );
     counter.position.set(0, 0.75, 0);

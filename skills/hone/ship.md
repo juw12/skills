@@ -145,8 +145,7 @@ run-queue item of this run. Run it last, after the pages this run changed are on
 ## Featured (GitHub profile)
 
 **Chosen by hand since 24 Dec 2026.** While the README carries `<!-- featured: by hand -->`, the projects and their
-order are Juwen's own choice (24 Dec 2026, his words: Zigkite and Chromatica are the ones he likes, Trunnion is not
-his, tolstack is not one he is proud of): Zigkite, Chromatica, Buddy, Cairn. `--write` changes nothing, `--check`
+order are Juwen's own choice (24 Dec 2026): Zigkite, Chromatica, Buddy, Cairn. `--write` changes nothing, `--check`
 passes and the scores are information. Do not swap a project in or out, and do not add badges, test counts or a second sentence.
 The rules below apply again only when that line is gone. Pictures: `.github/art/README.md` in `juw12/juw12`.
 
